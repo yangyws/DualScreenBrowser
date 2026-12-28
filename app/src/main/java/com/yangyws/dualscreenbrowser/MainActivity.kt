@@ -941,7 +941,7 @@ private fun DualScreenBrowserApp(
         }
     }
 
-    val gamepadActions = remember(activeTabId, tabs, dualScreenActive, gamepadTarget, spanMode) {
+    val gamepadActions = remember(activeTabId, tabs, dualScreenActive, gamepadTarget, spanMode, presentation) {
         object : GamepadActions {
             override fun scrollActive(dx: Int, dy: Int) {
                 if (spanMode && spanEngine.isRunning()) {
