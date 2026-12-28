@@ -444,6 +444,7 @@ private fun DualScreenBrowserApp(
     var topMenuOpenTrigger by remember { mutableIntStateOf(0) }
     var topMenuToggleTrigger by remember { mutableIntStateOf(0) }
     var topMenuFocusTrigger by remember { mutableIntStateOf(0) }
+    var topMenuExpanded by remember { mutableStateOf(false) }
 
     val webViews = remember { mutableStateMapOf<String, WebView>() }
 
@@ -1128,8 +1129,8 @@ private fun DualScreenBrowserApp(
         }
     }
 
-    LaunchedEffect(gamepadActions, gamepadEnabled, isEditingText, activePanel, findBarVisible) {
-        onRegisterGamepad(gamepadActions, gamepadEnabled, isEditingText || activePanel != BrowserPanel.NONE || findBarVisible)
+    LaunchedEffect(gamepadActions, gamepadEnabled, isEditingText, activePanel, findBarVisible, topMenuExpanded) {
+        onRegisterGamepad(gamepadActions, gamepadEnabled, isEditingText || activePanel != BrowserPanel.NONE || findBarVisible || topMenuExpanded)
     }
 
     Column(
@@ -1280,6 +1281,7 @@ private fun DualScreenBrowserApp(
                 isGamepadTarget = spanMode || gamepadTarget == GamepadTargetScreen.TOP,
                 onStartPressed = { gamepadActions.toggleSpanMode() },
                 onForwardKeyEvent = onForwardKeyEvent,
+                onExpandedChanged = { topMenuExpanded = it },
                 extraPopupExpanded = showGamepadGuidePopup || findBarVisible,
                 onDismissExtraPopup = {
                     showGamepadGuidePopup = false

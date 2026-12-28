@@ -334,6 +334,7 @@ fun FloatingMenuButton(
     extraPopupExpanded: Boolean = false,
     onDismissExtraPopup: () -> Unit = {},
     extraPopupContent: (@Composable () -> Unit)? = null,
+    onExpandedChanged: ((Boolean) -> Unit)? = null,
     menuFooter: (@Composable () -> Unit)? = null,
     menuContent: @Composable (dismiss: () -> Unit) -> Unit
 ) {
@@ -359,6 +360,9 @@ fun FloatingMenuButton(
         )
     }
     var expanded by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(expanded) {
+        onExpandedChanged?.invoke(expanded)
+    }
     androidx.compose.runtime.LaunchedEffect(openMenuTrigger) {
         if (openMenuTrigger > 0) {
             expanded = true
@@ -540,8 +544,9 @@ fun FloatingMenuButton(
                                 val popupFocusManager = androidx.compose.ui.platform.LocalFocusManager.current
                                 val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
                                 var menuHasFocus by remember { mutableStateOf(false) }
-                                androidx.compose.runtime.LaunchedEffect(windowInfo.isWindowFocused, isGamepadTarget, focusTrigger) {
-                                    if (isGamepadTarget && (windowInfo.isWindowFocused || focusTrigger > 0) && !menuHasFocus) {
+                                androidx.compose.runtime.LaunchedEffect(expanded, windowInfo.isWindowFocused, isGamepadTarget, focusTrigger) {
+                                    if (expanded && isGamepadTarget && (windowInfo.isWindowFocused || focusTrigger > 0) && !menuHasFocus) {
+                                        androidx.compose.runtime.withFrameNanos { }
                                         popupFocusManager.moveFocus(androidx.compose.ui.focus.FocusDirection.Next)
                                     }
                                 }
