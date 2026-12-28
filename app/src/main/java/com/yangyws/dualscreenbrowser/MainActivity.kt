@@ -153,6 +153,7 @@ import com.yangyws.dualscreenbrowser.browser.AdBlocker
 import com.yangyws.dualscreenbrowser.browser.BookmarkItem
 import com.yangyws.dualscreenbrowser.browser.BrowserPrefs
 import com.yangyws.dualscreenbrowser.browser.BrowserTab
+import com.yangyws.dualscreenbrowser.browser.DualScreenSession
 import com.yangyws.dualscreenbrowser.browser.GamepadActions
 import com.yangyws.dualscreenbrowser.browser.GamepadController
 import com.yangyws.dualscreenbrowser.browser.GamepadTargetScreen
@@ -161,6 +162,7 @@ import com.yangyws.dualscreenbrowser.browser.ScreenCaptureHelper
 import com.yangyws.dualscreenbrowser.browser.SearchEngine
 import com.yangyws.dualscreenbrowser.browser.BottomSettingsBridge
 import com.yangyws.dualscreenbrowser.browser.SecondaryBrowserPresentation
+import com.yangyws.dualscreenbrowser.browser.SecondaryPresentationConfig
 import com.yangyws.dualscreenbrowser.browser.SpanEngine
 import com.yangyws.dualscreenbrowser.browser.SpanSource
 import com.yangyws.dualscreenbrowser.browser.ThorTheme
@@ -270,7 +272,7 @@ class MainActivity : ComponentActivity() {
                         panelBackHandler = handler
                     },
                     onForwardKeyEvent = { ev -> forwardKeyEventFromPresentation(ev) },
-                    onForwardMotionEvent = { ev -> dispatchGenericMotionEvent(ev) }
+                    onForwardMotionEvent = { ev -> forwardMotionEventFromPresentation(ev) }
                 )
             }
         }
@@ -347,6 +349,11 @@ class MainActivity : ComponentActivity() {
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun forwardMotionEventFromPresentation(event: MotionEvent): Boolean {
+        val actions = gamepadActions ?: return false
+        return GamepadController.handleGenericMotionEvent(event, gamepadEnabledFlag, actions)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
@@ -454,7 +461,8 @@ private fun DualScreenBrowserApp(
         mutableStateOf(secondaryDisplay != null)
     }
     var secondaryUrl by remember { mutableStateOf("https://duckduckgo.com") }
-    var presentation by remember { mutableStateOf<SecondaryBrowserPresentation?>(null) }
+    val presentation = DualScreenSession.activePresentation
+    val bottomScreenActive = DualScreenSession.bottomScreenActive
     var presentationTrigger by remember { mutableIntStateOf(0) }
     var spanRestartTrigger by remember { mutableIntStateOf(0) }
     var topWebViewTrigger by remember { mutableIntStateOf(0) }
@@ -533,13 +541,11 @@ private fun DualScreenBrowserApp(
         }
     }
 
-    // Manage SecondaryBrowserPresentation lifecycle (do not tear down Presentation on jsEnabled toggle)
+    // Manage SecondaryBrowserActivity lifecycle on the secondary display
     DisposableEffect(dualScreenActive, secondaryDisplay, presentationTrigger) {
         val targetDisplay = secondaryDisplay
         if (dualScreenActive && targetDisplay != null) {
-            val pres = SecondaryBrowserPresentation(
-                outerContext = context.createDisplayContext(targetDisplay),
-                display = targetDisplay,
+            DualScreenSession.config = SecondaryPresentationConfig(
                 initialUrl = secondaryUrl,
                 jsEnabled = jsEnabled,
                 spanEngine = spanEngine,
@@ -669,7 +675,7 @@ private fun DualScreenBrowserApp(
                 },
                 gamepadTargetProvider = { latestGamepadTarget },
                 onExitApp = {
-                    presentation?.dismiss()
+                    DualScreenSession.dismissSecondary()
                     spanEngine.stop()
                     (context as? android.app.Activity)?.finishAndRemoveTask()
                 },
@@ -678,20 +684,22 @@ private fun DualScreenBrowserApp(
                     spanMode = false
                 }
             )
-            pres.show()
-            presentation = pres
+            DualScreenSession.launchOrBringToFront(context, targetDisplay.displayId)
         } else {
-            presentation?.dismiss()
-            presentation = null
+            DualScreenSession.dismissSecondary()
         }
         onDispose {
-            presentation?.dismiss()
-            presentation = null
+            if ((context as? android.app.Activity)?.isFinishing == true) {
+                DualScreenSession.dismissSecondary()
+            }
         }
     }
 
-    LaunchedEffect(spanMode, dualScreenActive, topScreenActive, presentation, activeTabId) {
-        val spanActive = spanMode && dualScreenActive && topScreenActive
+    LaunchedEffect(spanMode, dualScreenActive, topScreenActive, bottomScreenActive, presentation, activeTabId) {
+        if (spanMode && dualScreenActive && !bottomScreenActive) {
+            secondaryDisplay?.let { DualScreenSession.launchOrBringToFront(context, it.displayId) }
+        }
+        val spanActive = spanMode && dualScreenActive && topScreenActive && bottomScreenActive
         presentation?.updatePresentationMode(spanActive)
         webViews[activeTabId]?.let { wv ->
             if (spanActive) {

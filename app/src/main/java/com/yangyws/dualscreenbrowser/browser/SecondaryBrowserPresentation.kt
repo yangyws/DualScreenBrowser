@@ -1,9 +1,9 @@
 package com.yangyws.dualscreenbrowser.browser
 
 import android.annotation.SuppressLint
-import android.app.Presentation
 import android.content.Context
 import android.content.res.ColorStateList
+import androidx.activity.ComponentActivity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -85,37 +85,47 @@ interface BottomSettingsBridge {
 }
 
 class SecondaryBrowserPresentation(
-    outerContext: Context,
-    display: Display,
-    private val initialUrl: String,
-    private val jsEnabled: Boolean,
-    private val spanEngine: SpanEngine,
-    private val searchEngineProvider: () -> SearchEngine,
-    private val adBlockEnabledProvider: () -> Boolean,
-    private val userScriptsProvider: () -> Triple<Boolean, Boolean, List<UserScript>>,
-    private val spanModeProvider: () -> Boolean,
-    private val touchpadVisibleProvider: () -> Boolean,
-    private val themeProvider: () -> ThorTheme,
-    private val customPrimaryProvider: () -> Int,
-    private val bottomColorProvider: () -> Pair<Int, Int>,
-    private val onAdBlocked: () -> Unit,
-    private val onSendUrlToPrimary: (String) -> Unit,
-    private val onSwapScreens: (currentSecondaryUrl: String) -> Unit,
-    private val isBookmarkedProvider: (String) -> Boolean,
-    private val onToggleBookmark: (url: String, title: String) -> Unit,
-    private val onReopenTop: () -> Unit,
-    private val onToggleSpanMode: () -> Unit,
-    private val bookmarksProvider: () -> List<BookmarkItem>,
-    private val historyProvider: () -> List<HistoryItem>,
-    private val onOpenGamepadGuide: () -> Unit,
-    private val settingsBridge: BottomSettingsBridge,
-    private val onForwardKeyEvent: (KeyEvent) -> Boolean,
-    private val onForwardMotionEvent: (MotionEvent) -> Boolean,
-    private val onUrlChanged: (String, String) -> Unit,
-    private val gamepadTargetProvider: () -> GamepadTargetScreen = { GamepadTargetScreen.TOP },
-    private val onExitApp: () -> Unit = {},
-    private val onRequestClose: () -> Unit
-) : Presentation(outerContext, display) {
+    private val activity: ComponentActivity,
+    private val config: SecondaryPresentationConfig
+) {
+    private val context: Context get() = activity
+    private val window get() = activity.window
+    private val display get() = activity.display
+    private fun setContentView(view: View) = activity.setContentView(view)
+    fun dismiss() {
+        if (!activity.isFinishing && !activity.isDestroyed) {
+            activity.finishAndRemoveTask()
+        }
+    }
+
+    private val initialUrl: String get() = config.initialUrl
+    private val jsEnabled: Boolean get() = config.jsEnabled
+    private val spanEngine: SpanEngine get() = config.spanEngine
+    private val searchEngineProvider: () -> SearchEngine get() = config.searchEngineProvider
+    private val adBlockEnabledProvider: () -> Boolean get() = config.adBlockEnabledProvider
+    private val userScriptsProvider: () -> Triple<Boolean, Boolean, List<UserScript>> get() = config.userScriptsProvider
+    private val spanModeProvider: () -> Boolean get() = config.spanModeProvider
+    private val touchpadVisibleProvider: () -> Boolean get() = config.touchpadVisibleProvider
+    private val themeProvider: () -> ThorTheme get() = config.themeProvider
+    private val customPrimaryProvider: () -> Int get() = config.customPrimaryProvider
+    private val bottomColorProvider: () -> Pair<Int, Int> get() = config.bottomColorProvider
+    private val onAdBlocked: () -> Unit get() = config.onAdBlocked
+    private val onSendUrlToPrimary: (String) -> Unit get() = config.onSendUrlToPrimary
+    private val onSwapScreens: (currentSecondaryUrl: String) -> Unit get() = config.onSwapScreens
+    private val isBookmarkedProvider: (String) -> Boolean get() = config.isBookmarkedProvider
+    private val onToggleBookmark: (url: String, title: String) -> Unit get() = config.onToggleBookmark
+    private val onReopenTop: () -> Unit get() = config.onReopenTop
+    private val onToggleSpanMode: () -> Unit get() = config.onToggleSpanMode
+    private val bookmarksProvider: () -> List<BookmarkItem> get() = config.bookmarksProvider
+    private val historyProvider: () -> List<HistoryItem> get() = config.historyProvider
+    private val onOpenGamepadGuide: () -> Unit get() = config.onOpenGamepadGuide
+    private val settingsBridge: BottomSettingsBridge get() = config.settingsBridge
+    private val onForwardKeyEvent: (KeyEvent) -> Boolean get() = config.onForwardKeyEvent
+    private val onForwardMotionEvent: (MotionEvent) -> Boolean get() = config.onForwardMotionEvent
+    private val onUrlChanged: (String, String) -> Unit get() = config.onUrlChanged
+    private val gamepadTargetProvider: () -> GamepadTargetScreen get() = config.gamepadTargetProvider
+    private val onExitApp: () -> Unit get() = config.onExitApp
+    private val onRequestClose: () -> Unit get() = config.onRequestClose
 
     private var webView: WebView? = null
     private val bottomTabs = mutableListOf<BrowserTab>()
@@ -155,8 +165,7 @@ class SecondaryBrowserPresentation(
     private val colorPaint = Paint()
 
     @SuppressLint("SetJavaScriptEnabled")
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    fun createContent(savedInstanceState: Bundle?) {
 
         val initialTheme = themeProvider()
         activeTheme = initialTheme
@@ -503,6 +512,10 @@ class SecondaryBrowserPresentation(
         root.addView(contentStack, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
         webView?.requestFocus()
+        applySystemBars()
+    }
+
+    fun applySystemBars() {
         window?.let { win ->
             win.setDecorFitsSystemWindows(false)
             win.decorView.post {
@@ -3052,7 +3065,7 @@ class SecondaryBrowserPresentation(
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
+    fun handleBackPressed() {
         when {
             urlInput?.hasFocus() == true -> urlInput?.clearFocus()
             bottomMenuPopup?.isShowing == true -> bottomMenuPopup?.dismiss()
@@ -3061,7 +3074,7 @@ class SecondaryBrowserPresentation(
         }
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    fun handleDispatchKeyEvent(event: KeyEvent): Boolean? {
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_START || event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT) {
             return onForwardKeyEvent(event)
         }
@@ -3076,18 +3089,17 @@ class SecondaryBrowserPresentation(
         if (bottomMenuPopup?.isShowing != true && bottomTabsPopup?.isShowing != true && urlInput?.hasFocus() != true && onForwardKeyEvent(event)) {
             return true
         }
-        return super.dispatchKeyEvent(event)
+        return null
     }
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+    fun handleDispatchGenericMotionEvent(event: MotionEvent): Boolean? {
         if (bottomMenuPopup?.isShowing != true && bottomTabsPopup?.isShowing != true && onForwardMotionEvent(event)) {
             return true
         }
-        return super.dispatchGenericMotionEvent(event)
+        return null
     }
 
-    override fun onDetachedFromWindow() {
-        super.onDetachedFromWindow()
+    fun destroy() {
         bottomMenuPopup?.dismiss()
         bottomMenuPopup = null
         bottomTabsPopup?.dismiss()
