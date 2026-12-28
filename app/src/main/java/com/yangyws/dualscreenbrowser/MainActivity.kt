@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
                     onRegisterPanelBack = { handler ->
                         panelBackHandler = handler
                     },
-                    onForwardKeyEvent = { ev -> dispatchKeyEvent(ev) },
+                    onForwardKeyEvent = { ev -> forwardKeyEventFromPresentation(ev) },
                     onForwardMotionEvent = { ev -> dispatchGenericMotionEvent(ev) }
                 )
             }
@@ -305,6 +305,24 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intent.dataString?.let { launchUrlState = it }
+    }
+
+    private fun forwardKeyEventFromPresentation(event: KeyEvent): Boolean {
+        if ((event.keyCode == KeyEvent.KEYCODE_BUTTON_B || event.keyCode == KeyEvent.KEYCODE_BACK) &&
+            event.action == KeyEvent.ACTION_DOWN &&
+            event.repeatCount == 0 &&
+            panelBackHandler?.invoke() == true
+        ) {
+            return true
+        }
+        val actions = gamepadActions ?: return false
+        if (event.keyCode != KeyEvent.KEYCODE_BUTTON_START &&
+            event.keyCode != KeyEvent.KEYCODE_BUTTON_SELECT &&
+            actions.dispatchToBottomPopup(event)
+        ) {
+            return true
+        }
+        return GamepadController.handleKeyEvent(event, gamepadEnabledFlag, isEditingTextFlag, actions)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
